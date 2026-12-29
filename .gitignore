@@ -1,0 +1,96 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.csr
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Node, Expo, Electron
+node_modules/
+.expo/
+dist/
+/viewer/desktop/release/
+/app/android/
+/app/ios/
+
+# Java, Gradle
+.gradle/
+/account/build/
+/account/bin/
+*.class
+
+# 실험 결과와 로컬 저장소
+mlruns/
+mlartifacts/
+mlflow.db
+/ml/runs/
+/ml/models/
+spark-warehouse/
+metastore_db/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# 모델 가중치
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.gguf
+
+# 영상, 데이터, 3D 자산
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.parquet
+*.npy
+*.npz
+*.ply
+*.splat
+*.spz
+*.ksplat
+*.sog
+/3dgs/
+/unreal/
+*.uasset
+*.umap
+
+# 압축, 로그
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.log
+logs/
+
+# 편집기, 운영체제
+.idea/
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+desktop.ini
