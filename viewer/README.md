@@ -49,6 +49,12 @@
 
 `reality/`에는 학습한 방을 확인하는 시험용 웹 뷰어가 있다. `reality/start_viewer.bat`을 실행하면 열리고, 장면 파일은 저장소에 없는 `3dgs/results`에서 읽는다.
 
+| 방 안에서 둘러보기 (첫 학습) | 위에서 내려다보는 어라운드 뷰 |
+|---|---|
+| ![시험용 뷰어의 시작 시점](../docs/evidence/restroom-3dgs/06-viewer/viewer-start.jpg) | ![방 상자로 자른 어라운드 뷰](../docs/evidence/restroom-3dgs/06-viewer/around-box-crop-90.jpg) |
+
+학습 과정과 화질 점수는 [reality/의 시험 결과](../reality/README.md#시험-결과)에 있다.
+
 ## 다른 파트와 주고받는 것
 
 | 방향 | 내용 | 상대·형식 |
