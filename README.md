@@ -8,7 +8,7 @@
 
 ![서비스 컨셉: 웹캠 3대, 엣지, 서버 자동 학습, 보호자 확인](docs/images/concept/service.jpg)
 
-> **현재 상태:** 초기 폴더 구조와 문서만 있고 실행 코드는 아직 없습니다.
+> **현재 상태:** 방 3DGS 학습·보정 스크립트([reality/](reality/README.md))와 시험용 웹 뷰어([viewer/reality/](viewer/README.md))가 있고, 나머지 파트는 초기 폴더 구조와 문서만 있습니다.
 
 ## 목차
 

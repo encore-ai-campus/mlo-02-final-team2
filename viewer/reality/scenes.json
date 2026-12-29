@@ -1,0 +1,62 @@
+[
+  {
+    "id": "restroom_s2_clean_30000_difixft_hd/restroom_s2",
+    "label": "휴게실 위치 수정 + 맞춤 Difix + 가우시안 300만 · 12/15 저녁",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_clean_30000_difixft/restroom_s2",
+    "label": "휴게실 위치 수정 + 맞춤 Difix · 12/15 오후",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_clean_30000_difix_glass/restroom_s2",
+    "label": "휴게실 위치 수정 + Difix + 유리 판 · 12/15 오후",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_dnv3_30000_glass/restroom_s2",
+    "label": "휴게실 v3 바닥·벽 보정 + 유리 판 · 12/15 오후",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_clean_30000_difix/restroom_s2",
+    "label": "휴게실 위치 수정 + Difix · 12/15 오전",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_clean_30000/restroom_s2",
+    "label": "휴게실 위치 수정 · 12/15 오전",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_dnv2_30000_difix/restroom_s2",
+    "label": "휴게실 방 밖 제거 (깊이·법선 + 방 밖 제거 + Difix) · 12/15",
+    "around": true
+  },
+  {
+    "id": "restroom_s2_dnv2_30000/restroom_s2",
+    "label": "휴게실 방 밖 제거 v2 (Difix 전) · 12/15",
+    "around": true
+  },
+  {
+    "id": "restroom_difix3d/restroom",
+    "label": "휴게실 v3 Difix (위치 접힘 있음)",
+    "around": false
+  },
+  {
+    "id": "restroom_clean_30000/restroom",
+    "label": "휴게실 v2 (위치 접힘 있음)",
+    "around": false
+  },
+  {
+    "id": "restroom_30000/restroom",
+    "label": "휴게실 v1 (첫 학습)",
+    "around": false
+  },
+  {
+    "id": "truck_7k/truck",
+    "label": "예제: 트럭",
+    "around": false
+  }
+]

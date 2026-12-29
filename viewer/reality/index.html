@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>리얼리티뷰 3DGS 뷰어 (POC)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: "Malgun Gothic", sans-serif; }
+  #hud { position: fixed; top: 12px; left: 12px; color: #eee; background: rgba(0,0,0,.55); padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.6; pointer-events: none; }
+  #hud b { color: #fff; }
+  #pick { position: fixed; top: 12px; right: 12px; background: rgba(0,0,0,.6); padding: 10px 12px; border-radius: 8px; color: #eee; font-size: 13px; display: flex; flex-direction: column; gap: 8px; min-width: 300px; }
+  #pick select { font: inherit; padding: 4px; border-radius: 4px; }
+  #pick .modes { display: flex; gap: 6px; }
+  #pick button { flex: 1; font: inherit; padding: 5px 8px; border: 1px solid #666; border-radius: 4px; background: #222; color: #ddd; cursor: pointer; }
+  #pick button.on { background: #3b6ea5; border-color: #3b6ea5; color: #fff; }
+  #pick button:disabled { opacity: .4; cursor: default; }
+  #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #ddd; font-size: 18px; pointer-events: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="hud">
+  <b>리얼리티뷰 3DGS 뷰어</b> · <span id="name"></span><br>
+  가우시안 <span id="count">-</span>개 · <span id="fps">-</span> fps<br>
+  <span id="mouse">마우스 왼쪽: 회전 · 오른쪽: 이동 · 휠: 줌</span><br>
+  W A S D / Q E: 걸어서 이동 · R: 처음 시점
+</div>
+<div id="pick">
+  <label>장면 <select id="sceneSel"></select></label>
+  <div class="modes"><button id="mLook">실내 둘러보기</button><button id="mAround">어라운드 뷰</button></div>
+  <label><input type="checkbox" id="hq"> 고화질 (압축 안 한 원본, 로딩이 느림)</label>
+</div>
+<div id="load">장면 불러오는 중...</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+// ?scene=truck_7k/truck  (results 폴더 기준, 확장자 제외)
+const params = new URLSearchParams(location.search);
+const SCENES = await fetch("scenes.json").then(r => r.json()).catch(() => []);
+const scene_id = params.get("scene") || (SCENES[0] ? SCENES[0].id : "truck_7k/truck");
+{ // 화면에서 장면·보기 방식 고르기 (URL 직접 안 써도 됨)
+  const sel = document.getElementById("sceneSel");
+  const list = SCENES.some(s => s.id === scene_id) ? SCENES : [{ id: scene_id, label: scene_id, around: false }, ...SCENES];
+  for (const s of list) { const o = document.createElement("option"); o.value = s.id; o.textContent = s.label; sel.appendChild(o); }
+  sel.value = scene_id;
+  const cur = list.find(s => s.id === scene_id);
+  const go = (id, mode) => { const q = new URLSearchParams({ scene: id }); if (mode) q.set("mode", mode); location.search = q.toString(); };
+  const isAround = params.get("mode") === "around";
+  const bL = document.getElementById("mLook"), bA = document.getElementById("mAround");
+  (isAround ? bA : bL).classList.add("on");
+  bA.disabled = !cur?.around;
+  sel.onchange = () => go(sel.value, isAround && list.find(s => s.id === sel.value)?.around ? "around" : null);
+  bL.onclick = () => go(scene_id, null);
+  bA.onclick = () => go(scene_id, "around");
+  const hq = document.getElementById("hq"); hq.checked = localStorage.getItem("hq") !== "0";
+  hq.onchange = () => { localStorage.setItem("hq", hq.checked ? "1" : "0"); location.reload(); };
+  for (const el of [sel, bL, bA, hq]) el.addEventListener("keydown", e => e.stopPropagation());
+}
+const base = `../../3dgs/results/${scene_id}`;
+document.getElementById("name").textContent = scene_id;
+
+// gsplat 정규화 좌표를 그대로 쓰고, 카메라 up 벡터만 meta.up(학습 카메라들의 위쪽 평균)으로 맞춘다
+
+const flip = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+const meta = await fetch(`${base}.meta.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+// mode=around: 천장을 잘라낸 장면을 위에서 비스듬히 내려다보는 어라운드 뷰
+const AROUND = params.get("mode") === "around";
+const hasAround = SCENES.find(s => s.id === scene_id)?.around;
+const around = (AROUND || hasAround) ? await fetch(`${base}.around.json`).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+const LOOK = AROUND ? false : (params.get("mode") ? params.get("mode") === "look" : !!meta?.indoor);
+if (AROUND) document.getElementById("mouse").textContent = "어라운드 뷰 · 마우스 드래그: 방 돌려보기 · 휠: 줌";
+if (LOOK) document.getElementById("mouse").textContent = "마우스 드래그: 제자리 둘러보기 · 휠: 앞뒤 이동";
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(meta?.fovy ?? 60, innerWidth / innerHeight, 0.01, 1000);
+// 와이드 모니터에서 가로 화각이 너무 넓어져 가장자리가 늘어나 보이지 않게 가로 85도로 제한
+const fitFov = () => {
+  const maxH = THREE.MathUtils.degToRad(85);
+  const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(maxH / 2) / camera.aspect));
+  camera.fov = Math.min(meta?.fovy ?? 60, vFromH); camera.updateProjectionMatrix();
+};
+fitFov();
+// 찍은 동선 밖으로 못 나가게: 가장 가까운 학습 카메라에서 walk_radius 이상 멀어지면 되돌림
+const PATH = (meta?.cam_path ?? []).map(flip);
+const WALK_R = meta?.walk_radius ?? Infinity;
+const clampToPath = () => {
+  if (!PATH.length || params.get("free") || AROUND) return;
+  let best = null, bd = Infinity;
+  for (const p of PATH) { const d = p.distanceToSquared(camera.position); if (d < bd) { bd = d; best = p; } }
+  const d = Math.sqrt(bd);
+  if (d > WALK_R) {
+    const np = best.clone().add(camera.position.clone().sub(best).multiplyScalar(WALK_R / d));
+    const delta = np.sub(camera.position); camera.position.add(delta); controls.target.add(delta);
+  }
+};
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+scene.add(new SparkRenderer({ renderer }));
+
+// 고화질: 압축 안 한 .ply(색·위치 손실 없음)가 있으면 그걸 쓰고, 없으면 압축본
+const HQ = localStorage.getItem("hq") !== "0";
+const stem = AROUND ? `${base}.around` : base;
+const hqOk = HQ && await fetch(`${stem}.ply`, { method: "HEAD" }).then(r => r.ok).catch(() => false);
+const splat = new SplatMesh({ url: hqOk ? `${stem}.ply` : `${stem}.compressed.ply` });
+document.getElementById("name").textContent = scene_id + (hqOk ? " · 고화질" : " · 압축본");
+
+scene.add(splat);
+splat.initialized.then(() => {
+  document.getElementById("load").remove();
+  document.getElementById("count").textContent = (splat.numSplats ?? meta?.num_splats ?? 0).toLocaleString();
+}).catch((e) => {
+  // 파일을 못 찾으면 "불러오는 중"에 멈추지 않고 이유를 보여줌
+  document.getElementById("load").textContent = `장면 파일을 불러오지 못했어요: ${splat.url ?? ""} (${e?.message ?? e})`;
+});
+
+if (AROUND) camera.up.copy(flip(around.up).normalize()); else if (meta?.up) camera.up.copy(flip(meta.up).normalize());
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+if (LOOK) { controls.enableZoom = false; controls.rotateSpeed = -0.25; addEventListener("wheel", (e) => { const f = new THREE.Vector3(); camera.getWorldDirection(f); f.multiplyScalar(-e.deltaY * 0.002); camera.position.add(f); controls.target.add(f); }); }
+const home = () => {
+  if (AROUND) {
+    // 방 중심 위쪽에서 비스듬히(약 55도) 내려다봄
+    const c = flip(around.center), up = flip(around.up).normalize();
+    const side = flip(around.side).normalize();
+    camera.position.copy(c.clone().add(up.clone().multiplyScalar(around.height)).add(side.multiplyScalar(around.radius)));
+    controls.target.copy(c); camera.lookAt(c);
+    controls.minPolarAngle = 0.15; controls.maxPolarAngle = 1.35; controls.update(); return;
+  }
+  let target = meta ? flip(meta.target) : new THREE.Vector3();
+  const pos = meta ? flip(meta.camera) : new THREE.Vector3(0, 0, 3);
+  // 실내 장면: 제자리에서 둘러보기(회전 중심을 눈앞 아주 가까이) / 물체 장면: 물체 중심으로 공전
+  // 방 상자가 있는 장면: 처음엔 창문 말고 방 가운데(살짝 아래)를 보게
+  if (LOOK && around) { // 방 긴 변 한쪽 끝, 눈높이에서 반대쪽 끝을 보며 시작 (창문 정면 피함)
+    const c = flip(around.center), up = flip(around.up).normalize(), side = flip(around.side).normalize();
+    const eye = pos.clone().sub(c).dot(up);
+    pos.copy(c.clone().add(up.clone().multiplyScalar(eye)).add(side.clone().multiplyScalar(around.radius * 0.45)));
+    target = c.clone().add(up.clone().multiplyScalar(eye * 0.75)); }
+  if (LOOK) target = pos.clone().add(target.clone().sub(pos).normalize().multiplyScalar(0.01));
+  camera.position.copy(pos);
+  controls.target.copy(target);
+  camera.lookAt(target);
+  controls.update();
+};
+home();
+
+const keys = new Set();
+addEventListener("keydown", (e) => { keys.add(e.code); if (e.code === "KeyR") home(); });
+addEventListener("keyup", (e) => keys.delete(e.code));
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; fitFov();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+let frames = 0, acc = 0;
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  const speed = (keys.has("ShiftLeft") ? 3 : 1) * dt;
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+  const move = new THREE.Vector3();
+  if (keys.has("KeyW")) move.add(fwd);
+  if (keys.has("KeyS")) move.sub(fwd);
+  if (keys.has("KeyD")) move.add(right);
+  if (keys.has("KeyA")) move.sub(right);
+  if (keys.has("KeyE")) move.add(camera.up);
+  if (keys.has("KeyQ")) move.sub(camera.up);
+  if (move.lengthSq() > 0) {
+    move.normalize().multiplyScalar(speed);
+    camera.position.add(move); controls.target.add(move);
+  }
+  controls.update();
+  clampToPath();
+  renderer.render(scene, camera);
+  frames++; acc += dt;
+  if (acc > 0.5) { document.getElementById("fps").textContent = Math.round(frames / acc); frames = 0; acc = 0; }
+});
+</script>
+</body>
+</html>

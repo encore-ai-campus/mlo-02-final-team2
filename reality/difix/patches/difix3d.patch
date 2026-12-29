@@ -1,0 +1,606 @@
+diff --git a/examples/gsplat/datasets/colmap.py b/examples/gsplat/datasets/colmap.py
+index 57d22c8..622d925 100644
+--- a/examples/gsplat/datasets/colmap.py
++++ b/examples/gsplat/datasets/colmap.py
+@@ -1,16 +1,37 @@
+-import os
++# SPDX-FileCopyrightText: Copyright 2024-2025 the Regents of the University of California, Nerfstudio Team and contributors. All rights reserved.
++# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
++# SPDX-License-Identifier: Apache-2.0
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++# http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
+ import json
++import os
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
+ from typing import Any, Dict, List, Optional
+-from typing_extensions import assert_never
+ 
+ import cv2
+ import imageio.v2 as imageio
+ import numpy as np
++import pycolmap
+ import torch
+-from pycolmap import SceneManager
++from PIL import Image
++from tqdm import tqdm
++from typing_extensions import assert_never
+ 
++from exif import compute_exposure_from_exif
+ from .normalize import (
+-    align_principle_axes,
++    align_principal_axes,
+     similarity_from_cameras,
+     transform_cameras,
+     transform_points,
+@@ -26,6 +47,77 @@ def _get_rel_paths(path_dir: str) -> List[str]:
+     return paths
+ 
+ 
++def _resize_image_folder(image_dir: str, resized_dir: str, factor: int) -> str:
++    """Resize image folder."""
++    print(f"Downscaling images by {factor}x from {image_dir} to {resized_dir}.")
++    os.makedirs(resized_dir, exist_ok=True)
++
++    image_files = _get_rel_paths(image_dir)
++    for image_file in tqdm(image_files):
++        image_path = os.path.join(image_dir, image_file)
++        resized_path = os.path.join(
++            resized_dir, os.path.splitext(image_file)[0] + ".png"
++        )
++        if os.path.isfile(resized_path):
++            continue
++        image = imageio.imread(image_path)[..., :3]
++        resized_size = (
++            int(round(image.shape[1] / factor)),
++            int(round(image.shape[0] / factor)),
++        )
++        resized_image = np.array(
++            Image.fromarray(image).resize(resized_size, Image.BICUBIC)
++        )
++        imageio.imwrite(resized_path, resized_image)
++    return resized_dir
++
++
++def _as_dict(map_like: Any) -> Dict[int, Any]:
++    """Convert a pycolmap map view into a regular Python dictionary."""
++    return {int(k): v for k, v in map_like.items()}
++
++
++def _camera_model_name(camera: Any) -> str:
++    model_name = getattr(camera, "model_name", "")
++    if model_name:
++        return str(model_name).replace("CameraModelId.", "")
++
++    model = getattr(camera, "model", "")
++    return getattr(model, "name", str(model)).replace("CameraModelId.", "")
++
++
++def _camera_distortion(camera: Any) -> tuple[np.ndarray, str]:
++    model_name = _camera_model_name(camera)
++    params = np.asarray(camera.params, dtype=np.float64)
++
++    if model_name in {"SIMPLE_PINHOLE", "PINHOLE"}:
++        return np.empty(0, dtype=np.float32), "perspective"
++    if model_name == "SIMPLE_RADIAL":
++        distortion = np.array([params[3], 0.0, 0.0, 0.0], dtype=np.float32)
++        return distortion, "perspective"
++    if model_name == "RADIAL":
++        distortion = np.array([params[3], params[4], 0.0, 0.0], dtype=np.float32)
++        return distortion, "perspective"
++    if model_name == "OPENCV":
++        return np.array(params[4:8], dtype=np.float32), "perspective"
++    if model_name == "OPENCV_FISHEYE":
++        return np.array(params[4:8], dtype=np.float32), "fisheye"
++
++    raise ValueError(
++        f"Only perspective and fisheye cameras are supported, got {model_name}"
++    )
++
++
++def _image_w2c(image: Any) -> np.ndarray:
++    cam_from_world = image.cam_from_world
++    if callable(cam_from_world):
++        cam_from_world = cam_from_world()
++
++    w2c = np.eye(4)
++    w2c[:3, :4] = np.asarray(cam_from_world.matrix(), dtype=np.float64)
++    return w2c
++
++
+ class Parser:
+     """COLMAP parser."""
+ 
+@@ -35,77 +127,53 @@ class Parser:
+         factor: int = 1,
+         normalize: bool = False,
+         test_every: int = 8,
++        load_exposure: bool = False,
+     ):
+         self.data_dir = data_dir
+         self.factor = factor
+         self.normalize = normalize
+         self.test_every = test_every
++        self.load_exposure = load_exposure
+ 
+         colmap_dir = os.path.join(data_dir, "sparse/0/")
+         if not os.path.exists(colmap_dir):
+-            # colmap_dir = os.path.join(data_dir, "sparse")
+-            colmap_dir = os.path.join(data_dir, "colmap/sparse/0")
++            colmap_dir = os.path.join(data_dir, "sparse")
+         assert os.path.exists(
+             colmap_dir
+         ), f"COLMAP directory {colmap_dir} does not exist."
+ 
+-        manager = SceneManager(colmap_dir)
+-        manager.load_cameras()
+-        manager.load_images()
+-        manager.load_points3D()
++        reconstruction = pycolmap.Reconstruction(colmap_dir)
+ 
+         # Extract extrinsic matrices in world-to-camera format.
+-        imdata = manager.images
++        cameras = _as_dict(reconstruction.cameras)
++        images = _as_dict(reconstruction.images)
++        image_ids = [int(image_id) for image_id in reconstruction.reg_image_ids()]
++        imdata = {image_id: images[image_id] for image_id in image_ids}
+         w2c_mats = []
+         camera_ids = []
+         Ks_dict = dict()
+         params_dict = dict()
++        camtype_dict = dict()
+         imsize_dict = dict()  # width, height
+         mask_dict = dict()
+-        bottom = np.array([0, 0, 0, 1]).reshape(1, 4)
+-        for k in imdata:
+-            im = imdata[k]
+-            rot = im.R()
+-            trans = im.tvec.reshape(3, 1)
+-            w2c = np.concatenate([np.concatenate([rot, trans], 1), bottom], axis=0)
+-            w2c_mats.append(w2c)
++        for image_id in imdata:
++            im = imdata[image_id]
++            w2c_mats.append(_image_w2c(im))
+ 
+             # support different camera intrinsics
+-            camera_id = im.camera_id
++            camera_id = int(im.camera_id)
+             camera_ids.append(camera_id)
+ 
+             # camera intrinsics
+-            cam = manager.cameras[camera_id]
+-            fx, fy, cx, cy = cam.fx, cam.fy, cam.cx, cam.cy
+-            K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]])
++            cam = cameras[camera_id]
++            K = np.asarray(cam.calibration_matrix(), dtype=np.float64)
+             K[:2, :] /= factor
+             Ks_dict[camera_id] = K
+ 
+             # Get distortion parameters.
+-            type_ = cam.camera_type
+-            if type_ == 0 or type_ == "SIMPLE_PINHOLE":
+-                params = np.empty(0, dtype=np.float32)
+-                camtype = "perspective"
+-            elif type_ == 1 or type_ == "PINHOLE":
+-                params = np.empty(0, dtype=np.float32)
+-                camtype = "perspective"
+-            if type_ == 2 or type_ == "SIMPLE_RADIAL":
+-                params = np.array([cam.k1, 0.0, 0.0, 0.0], dtype=np.float32)
+-                camtype = "perspective"
+-            elif type_ == 3 or type_ == "RADIAL":
+-                params = np.array([cam.k1, cam.k2, 0.0, 0.0], dtype=np.float32)
+-                camtype = "perspective"
+-            elif type_ == 4 or type_ == "OPENCV":
+-                params = np.array([cam.k1, cam.k2, cam.p1, cam.p2], dtype=np.float32)
+-                camtype = "perspective"
+-            elif type_ == 5 or type_ == "OPENCV_FISHEYE":
+-                params = np.array([cam.k1, cam.k2, cam.k3, cam.k4], dtype=np.float32)
+-                camtype = "fisheye"
+-            assert (
+-                camtype == "perspective" or camtype == "fisheye"
+-            ), f"Only perspective and fisheye cameras are supported, got {type_}"
+-
++            params, camtype = _camera_distortion(cam)
+             params_dict[camera_id] = params
++            camtype_dict[camera_id] = camtype
+             imsize_dict[camera_id] = (cam.width // factor, cam.height // factor)
+             mask_dict[camera_id] = None
+         print(
+@@ -114,7 +182,7 @@ class Parser:
+ 
+         if len(imdata) == 0:
+             raise ValueError("No images found in COLMAP.")
+-        if not (type_ == 0 or type_ == 1):
++        if any(len(params) > 0 for params in params_dict.values()):
+             print("Warning: COLMAP Camera is not PINHOLE. Images have distortion.")
+ 
+         w2c_mats = np.stack(w2c_mats, axis=0)
+@@ -162,37 +230,44 @@ class Parser:
+ 
+         # Downsampled images may have different names vs images used for COLMAP,
+         # so we need to map between the two sorted lists of files.
+-        if "3dv-dataset-nerfstudio" in data_dir:
+-            colmap_files = sorted(_get_rel_paths(colmap_image_dir), key=lambda x: int(x.split(".")[0].split("_")[-1]))
+-            image_files = sorted(_get_rel_paths(image_dir), key=lambda x: int(x.split(".")[0].split("_")[-1]))
+-            colmap_to_image = dict(zip(colmap_files, image_files))
+-            image_names = colmap_files
+-            image_paths = [os.path.join(image_dir, colmap_to_image[f]) for f in image_names]
+-        elif "DL3DV-Benchmark" in data_dir:
+-            colmap_files = sorted(_get_rel_paths(colmap_image_dir))
+-            image_files = sorted(_get_rel_paths(image_dir))
+-            colmap_to_image = dict(zip(colmap_files, image_files))
+-            if len(colmap_files) != len(image_names):
+-                print(f"Warning: colmap_files: {len(colmap_files)}, image_names: {len(image_names)}")
+-                image_names = colmap_files
+-            image_paths = [os.path.join(image_dir, colmap_to_image[f]) for f in image_names]
+-        else:
+-            colmap_files = sorted(_get_rel_paths(colmap_image_dir))
++        colmap_files = sorted(_get_rel_paths(colmap_image_dir))
++        image_files = sorted(_get_rel_paths(image_dir))
++        if factor > 1 and os.path.splitext(image_files[0])[1].lower() == ".jpg":
++            image_dir = _resize_image_folder(
++                colmap_image_dir, image_dir + "_png", factor=factor
++            )
+             image_files = sorted(_get_rel_paths(image_dir))
+-            colmap_to_image = dict(zip(colmap_files, image_files))
+-            image_paths = [os.path.join(image_dir, colmap_to_image[f]) for f in image_names]
++        colmap_to_image = dict(zip(colmap_files, image_files))
++        image_paths = [os.path.join(image_dir, colmap_to_image[f]) for f in image_names]
+ 
+         # 3D points and {image_name -> [point_idx]}
+-        points = manager.points3D.astype(np.float32)
+-        points_err = manager.point3D_errors.astype(np.float32)
+-        points_rgb = manager.point3D_colors.astype(np.uint8)
++        points3D = _as_dict(reconstruction.points3D)
++        point3D_ids = sorted(points3D)
++        points = np.array(
++            [points3D[point3D_id].xyz for point3D_id in point3D_ids],
++            dtype=np.float32,
++        ).reshape(-1, 3)
++        points_err = np.array(
++            [points3D[point3D_id].error for point3D_id in point3D_ids],
++            dtype=np.float32,
++        )
++        points_rgb = np.array(
++            [points3D[point3D_id].color for point3D_id in point3D_ids],
++            dtype=np.uint8,
++        ).reshape(-1, 3)
++        point3D_id_to_idx = {
++            point3D_id: idx for idx, point3D_id in enumerate(point3D_ids)
++        }
+         point_indices = dict()
+ 
+-        image_id_to_name = {v: k for k, v in manager.name_to_image_id.items()}
+-        for point_id, data in manager.point3D_id_to_images.items():
+-            for image_id, _ in data:
++        image_id_to_name = {image_id: image.name for image_id, image in imdata.items()}
++        for point3D_id in point3D_ids:
++            for track_element in points3D[point3D_id].track.elements:
++                image_id = int(track_element.image_id)
++                if image_id not in image_id_to_name:
++                    continue
+                 image_name = image_id_to_name[image_id]
+-                point_idx = manager.point3D_id_to_point3D_idx[point_id]
++                point_idx = point3D_id_to_idx[point3D_id]
+                 point_indices.setdefault(image_name, []).append(point_idx)
+         point_indices = {
+             k: np.array(v).astype(np.int32) for k, v in point_indices.items()
+@@ -204,17 +279,34 @@ class Parser:
+             camtoworlds = transform_cameras(T1, camtoworlds)
+             points = transform_points(T1, points)
+ 
+-            T2 = align_principle_axes(points)
++            T2 = align_principal_axes(points)
+             camtoworlds = transform_cameras(T2, camtoworlds)
+             points = transform_points(T2, points)
+ 
+             transform = T2 @ T1
++
++            # Fix for up side down. We assume more points towards
++            # the bottom of the scene which is true when ground floor is
++            # present in the images.
++            if np.median(points[:, 2]) > np.mean(points[:, 2]):
++                # rotate 180 degrees around x axis such that z is flipped
++                T3 = np.array(
++                    [
++                        [1.0, 0.0, 0.0, 0.0],
++                        [0.0, -1.0, 0.0, 0.0],
++                        [0.0, 0.0, -1.0, 0.0],
++                        [0.0, 0.0, 0.0, 1.0],
++                    ]
++                )
++                camtoworlds = transform_cameras(T3, camtoworlds)
++                points = transform_points(T3, points)
++                transform = T3 @ transform
+         else:
+             transform = np.eye(4)
+ 
+         self.image_names = image_names  # List[str], (num_images,)
+         self.image_paths = image_paths  # List[str], (num_images,)
+-        self.alpha_mask_paths = None  # List[str], (num_images,)
++        self.alpha_mask_paths = None  # Difix3D 새 시점 학습용
+         self.camtoworlds = camtoworlds  # np.ndarray, (num_images, 4, 4)
+         self.camera_ids = camera_ids  # List[int], (num_images,)
+         self.Ks_dict = Ks_dict  # Dict of camera_id -> K
+@@ -227,6 +319,39 @@ class Parser:
+         self.point_indices = point_indices  # Dict[str, np.ndarray], image_name -> [M,]
+         self.transform = transform  # np.ndarray, (4, 4)
+ 
++        # Create 0-based contiguous camera indices from COLMAP camera_ids.
++        # This is useful for camera-based embeddings/modules.
++        unique_camera_ids = sorted(set(camera_ids))
++        self.camera_id_to_idx = {cid: idx for idx, cid in enumerate(unique_camera_ids)}
++        self.camera_indices = [self.camera_id_to_idx[cid] for cid in camera_ids]
++        self.num_cameras = len(unique_camera_ids)
++
++        # Load EXIF exposure data if requested.
++        # Always read from original (non-downscaled) images since PNG doesn't support EXIF.
++        if load_exposure:
++            exposure_values: List[Optional[float]] = []
++            for image_name in tqdm(image_names, desc="Loading EXIF exposure"):
++                original_path = Path(colmap_image_dir) / image_name
++                exposure_values.append(compute_exposure_from_exif(original_path))
++
++            # Compute mean across all valid exposures and subtract
++            valid_exposures = [e for e in exposure_values if e is not None]
++            if valid_exposures:
++                exposure_mean = sum(valid_exposures) / len(valid_exposures)
++                self.exposure_values: List[Optional[float]] = [
++                    (e - exposure_mean) if e is not None else None
++                    for e in exposure_values
++                ]
++                print(
++                    f"[Parser] Loaded exposure for {len(valid_exposures)}/{len(exposure_values)} images "
++                    f"(mean={exposure_mean:.3f} EV)"
++                )
++            else:
++                self.exposure_values = [None] * len(exposure_values)
++                print("[Parser] No valid EXIF exposure data found in any image.")
++        else:
++            self.exposure_values = [None] * len(image_paths)
++
+         # load one image to check the size. In the case of tanksandtemples dataset, the
+         # intrinsics stored in COLMAP corresponds to 2x upsampled images.
+         actual_image = imageio.imread(self.image_paths[0])[..., :3]
+@@ -238,7 +363,7 @@ class Parser:
+             K[1, :] *= s_height
+             self.Ks_dict[camera_id] = K
+             width, height = self.imsize_dict[camera_id]
+-            self.imsize_dict[camera_id] = (actual_width, actual_height)
++            self.imsize_dict[camera_id] = (int(width * s_width), int(height * s_height))
+ 
+         # undistortion
+         self.mapx_dict = dict()
+@@ -248,6 +373,7 @@ class Parser:
+             params = self.params_dict[camera_id]
+             if len(params) == 0:
+                 continue  # no distortion
++            camtype = camtype_dict[camera_id]
+             assert camera_id in self.Ks_dict, f"Missing K for camera {camera_id}"
+             assert (
+                 camera_id in self.params_dict
+@@ -283,8 +409,8 @@ class Parser:
+                     + params[2] * theta**6
+                     + params[3] * theta**8
+                 )
+-                mapx = fx * x1 * r + width // 2
+-                mapy = fy * y1 * r + height // 2
++                mapx = (fx * x1 * r + width // 2).astype(np.float32)
++                mapy = (fy * y1 * r + height // 2).astype(np.float32)
+ 
+                 # Use mask to define ROI
+                 mask = np.logical_and(
+@@ -330,37 +456,26 @@ class Dataset:
+         self.split = split
+         self.patch_size = patch_size
+         self.load_depths = load_depths
+-        
+         indices = np.arange(len(self.parser.image_names))
+-        if self.parser.test_every == 1:
+-            image_names = sorted(_get_rel_paths(f"{self.parser.data_dir}/images"), key=lambda x: int(x.split(".")[0].split("_")[-1]))
+-            assert len(image_names) == len(self.parser.image_names)
+-            if split == "train":
+-                self.indices = [ind for ind in indices if "_train_" in image_names[ind]]
+-            else:
+-                self.indices = [ind for ind in indices if "_eval_" in image_names[ind]]
+-        elif self.parser.test_every == 0:
++        if self.parser.test_every <= 0:  # Difix3D 새 시점 데이터: 전부 학습용
+             self.indices = indices
++        elif split == "train":
++            self.indices = indices[indices % self.parser.test_every != 0]
+         else:
+-            if split == "train":
+-                self.indices = indices[indices % self.parser.test_every == 0]
+-            else:
+-                self.indices = indices[indices % self.parser.test_every != 0]
++            self.indices = indices[indices % self.parser.test_every == 0]
++        self.images: Optional[List[torch.Tensor]] = None
+ 
+     def __len__(self):
+         return len(self.indices)
+ 
+-    def __getitem__(self, item: int) -> Dict[str, Any]:
++    def _load_image(self, item: int) -> np.ndarray:
++        """Decode and undistort the image of one item."""
+         index = self.indices[item]
+         image = imageio.imread(self.parser.image_paths[index])[..., :3]
+         camera_id = self.parser.camera_ids[index]
+-        K = self.parser.Ks_dict[camera_id].copy()  # undistorted K
+         params = self.parser.params_dict[camera_id]
+-        camtoworlds = self.parser.camtoworlds[index]
+-        mask = self.parser.mask_dict[camera_id]
+-
+-        if len(params) > 0:
+-            # Images are distorted. Undistort them.
++        if len(params) > 0 and not getattr(self.parser, "already_undistorted", False):
++            # Images are distorted. Undistort them. (Difix 보정 렌더는 이미 왜곡 보정됨)
+             mapx, mapy = (
+                 self.parser.mapx_dict[camera_id],
+                 self.parser.mapy_dict[camera_id],
+@@ -368,6 +483,30 @@ class Dataset:
+             image = cv2.remap(image, mapx, mapy, cv2.INTER_LINEAR)
+             x, y, w, h = self.parser.roi_undist_dict[camera_id]
+             image = image[y : y + h, x : x + w]
++        return image
++
++    def preload_images(self, num_workers: int = 4) -> None:
++        """Decode and undistort every image once, into host memory.
++
++        `__getitem__` then returns the image in its decoded dtype (uint8 for
++        8-bit images) instead of float32; everything else is unchanged.
++        """
++        with ThreadPoolExecutor(max_workers=num_workers) as pool:
++            self.images = [
++                torch.from_numpy(image)
++                for image in pool.map(self._load_image, range(len(self)))
++            ]
++
++    def __getitem__(self, item: int) -> Dict[str, Any]:
++        index = self.indices[item]
++        if self.images is not None:
++            image = self.images[item]
++        else:
++            image = torch.from_numpy(self._load_image(item))
++        camera_id = self.parser.camera_ids[index]
++        K = self.parser.Ks_dict[camera_id].copy()  # undistorted K
++        camtoworlds = self.parser.camtoworlds[index]
++        mask = self.parser.mask_dict[camera_id]
+ 
+         if self.patch_size is not None:
+             # Random crop.
+@@ -381,17 +520,24 @@ class Dataset:
+         data = {
+             "K": torch.from_numpy(K).float(),
+             "camtoworld": torch.from_numpy(camtoworlds).float(),
+-            "image": torch.from_numpy(image).float(),
++            "image": image if self.images is not None else image.float(),
+             "image_id": item,  # the index of the image in the dataset
++            "camera_idx": self.parser.camera_indices[
++                index
++            ],  # 0-based contiguous camera index
+         }
+         if mask is not None:
+             data["mask"] = torch.from_numpy(mask).bool()
+-        
+-        if self.parser.alpha_mask_paths is not None:
+-            alpha_mask = imageio.imread(self.parser.alpha_mask_paths[index], mode="L")[:,:,None] / 255.0
++        if getattr(self.parser, "alpha_mask_paths", None) is not None:
++            am = imageio.imread(self.parser.alpha_mask_paths[index], mode="L")[:, :, None] / 255.0
+             if self.patch_size is not None:
+-                alpha_mask = alpha_mask[y : y + self.patch_size, x : x + self.patch_size]
+-            data["alpha_mask"] = torch.from_numpy(alpha_mask).float()
++                am = am[y : y + self.patch_size, x : x + self.patch_size]
++            data["alpha_mask"] = torch.from_numpy(am).float()
++
++        # Add exposure if available for this image
++        exposure = self.parser.exposure_values[index]
++        if exposure is not None:
++            data["exposure"] = torch.tensor(exposure, dtype=torch.float32)
+ 
+         if self.load_depths:
+             # projected points to image plane to get depths
+@@ -423,7 +569,6 @@ if __name__ == "__main__":
+     import argparse
+ 
+     import imageio.v2 as imageio
+-    import tqdm
+ 
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--data_dir", type=str, default="data/360_v2/garden")
+@@ -438,7 +583,7 @@ if __name__ == "__main__":
+     print(f"Dataset: {len(dataset)} images.")
+ 
+     writer = imageio.get_writer("results/points.mp4", fps=30)
+-    for data in tqdm.tqdm(dataset, desc="Plotting points"):
++    for data in tqdm(dataset, desc="Plotting points"):
+         image = data["image"].numpy().astype(np.uint8)
+         points = data["points"].numpy()
+         depths = data["depths"].numpy()
+diff --git a/examples/gsplat/datasets/normalize.py b/examples/gsplat/datasets/normalize.py
+index 85b0645..d6e5aaa 100644
+--- a/examples/gsplat/datasets/normalize.py
++++ b/examples/gsplat/datasets/normalize.py
+@@ -1,3 +1,18 @@
++# SPDX-FileCopyrightText: Copyright 2024-2025 the Regents of the University of California, Nerfstudio Team and contributors. All rights reserved.
++# SPDX-License-Identifier: Apache-2.0
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++# http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
+ import numpy as np
+ 
+ 
+@@ -63,7 +78,7 @@ def similarity_from_cameras(c2w, strict_scaling=False, center_method="focus"):
+     return transform
+ 
+ 
+-def align_principle_axes(point_cloud):
++def align_principal_axes(point_cloud):
+     # Compute centroid
+     centroid = np.median(point_cloud, axis=0)
+ 
+@@ -135,7 +150,7 @@ def normalize(camtoworlds, points=None):
+     camtoworlds = transform_cameras(T1, camtoworlds)
+     if points is not None:
+         points = transform_points(T1, points)
+-        T2 = align_principle_axes(points)
++        T2 = align_principal_axes(points)
+         camtoworlds = transform_cameras(T2, camtoworlds)
+         points = transform_points(T2, points)
+         return camtoworlds, points, T2 @ T1
+diff --git a/examples/gsplat/simple_trainer_difix3d.py b/examples/gsplat/simple_trainer_difix3d.py
+index 3d0ab0c..cf118e4 100644
+--- a/examples/gsplat/simple_trainer_difix3d.py
++++ b/examples/gsplat/simple_trainer_difix3d.py
+@@ -460,7 +460,7 @@ class Runner:
+         self.novelloaders_iter = []
+         
+         # Diffusion fixer
+-        self.difix = DifixPipeline.from_pretrained("nvidia/difix_ref", trust_remote_code=True)
++        self.difix = DifixPipeline.from_pretrained("nvidia/difix_ref", trust_remote_code=True, torch_dtype=torch.float16)
+         self.difix.set_progress_bar_config(disable=True)
+         self.difix.to("cuda")
+ 
+@@ -875,10 +875,12 @@ class Runner:
+             ref_image_paths = [self.parser.image_paths[i] for i in np.array(self.trainset.indices)[ref_image_indices]]
+         assert len(image_paths) == len(ref_image_paths) == len(novel_poses)
+ 
++        torch.cuda.empty_cache()
+         for i in tqdm.trange(0, len(novel_poses), desc="Fixing artifacts..."):
+             image = Image.open(image_paths[i]).convert("RGB")
+-            ref_image = Image.open(ref_image_paths[i]).convert("RGB")
+-            output_image = self.difix(prompt="remove degradation", image=image, ref_image=ref_image, num_inference_steps=1, timesteps=[199], guidance_scale=0.0).images[0]
++            s = 1024 / max(image.size); small = (int(image.size[0] * s) // 8 * 8, int(image.size[1] * s) // 8 * 8)
++            ref_image = Image.open(ref_image_paths[i]).convert("RGB").resize(small, Image.LANCZOS)
++            output_image = self.difix(prompt="remove degradation", image=image.resize(small, Image.LANCZOS), ref_image=ref_image, num_inference_steps=1, timesteps=[199], guidance_scale=0.0).images[0].resize(image.size)
+             output_image = output_image.resize(image.size, Image.LANCZOS)
+             os.makedirs(f"{self.render_dir}/novel/{step}/Fixed", exist_ok=True)
+             output_image.save(f"{self.render_dir}/novel/{step}/Fixed/{i:04d}.png")
+@@ -888,6 +890,7 @@ class Runner:
+     
+         parser = deepcopy(self.parser)
+         parser.test_every = 0
++        parser.already_undistorted = True
+         parser.image_paths = [f"{self.render_dir}/novel/{step}/Fixed/{i:04d}.png" for i in range(len(novel_poses))]
+         parser.image_names = [os.path.basename(p) for p in parser.image_paths]
+         parser.alpha_mask_paths = [f"{self.render_dir}/novel/{step}/Alpha/{i:04d}.png" for i in range(len(novel_poses))]

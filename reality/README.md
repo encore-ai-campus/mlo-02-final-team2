@@ -42,6 +42,23 @@
 | `avatar/` | 인물 아바타와 뼈 가중치 |
 | `export/` | 방 좌표 맞춤, 압축, 암호화, 등록 |
 
+지금은 휴게실로 시험한 방 3DGS 코드가 들어 있다. 아바타, 방 좌표 맞춤, 암호화, 등록은 아직 없다.
+
+## 실행 순서
+
+`.sh`는 WSL2에서, `.ps1`은 Windows에서 실행한다. WSL의 `/root/3dgs`에 gsplat, Difix3D와 가상환경이 있어야 하고, 원본에서 고친 내용은 `difix/patches/`에 있다. 데이터와 결과는 저장소에 올리지 않는 `3dgs/data`, `3dgs/results`에 둔다.
+
+| 순서 | 스크립트 | 하는 일 |
+|---|---|---|
+| 1 | `capture/extract_frames.py` | 영상에서 선명한 프레임 고르기 |
+| 2 | `colmap/run_colmap.ps1` | 카메라 위치 추정. COLMAP 위치는 `COLMAP_EXE`로 바꾼다 |
+| 3 | `colmap/prune_pairs.py`, `colmap/check_scene.sh` | 잘못 이어진 사진 쌍 제거, 경로 확인 |
+| 4 | `room/train_scene_clean.sh` | 방 3DGS 학습 |
+| 5 | `difix/run_ft_difix.sh`, `difix/train_difix3d_ft.sh` | 휴게실 LoRA 학습, 렌더 얼룩 보정 |
+| 6 | `export/export_scene.sh`, `export/export_around.sh` | 뷰어용 파일 내보내기 |
+
+`colmap/lingbot/`은 COLMAP 대신 LingBot-Map으로 카메라 위치를 구해 본 비교 시험이다.
+
 ## 다른 파트와 주고받는 것
 
 | 방향 | 내용 | 상대·형식 |

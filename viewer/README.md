@@ -47,6 +47,8 @@
 | `desktop/renderer/` | React 화면 |
 | `mobile/` | 폰 WebView용 묶음 |
 
+`reality/`에는 학습한 방을 확인하는 시험용 웹 뷰어가 있다. `reality/start_viewer.bat`을 실행하면 열리고, 장면 파일은 저장소에 없는 `3dgs/results`에서 읽는다.
+
 ## 다른 파트와 주고받는 것
 
 | 방향 | 내용 | 상대·형식 |
