@@ -1,11 +1,43 @@
 # edge: 엣지 비전
 
+[← 전체 README](../README.md)
+
 집 안 엣지 PC에서 카메라 3대를 받아 위험을 판정하고, 사건 구간만 암호화해 보낸다.
 
-- 담당: 파트 1 · 유성원
-- 기술: Python 3.12, PyTorch, Transformers, ONNX Runtime GPU, OpenCV, FFmpeg
+- **담당:** 파트 1 · 유성원
+- **실행 환경:** Python 3.12 · Windows · RTX 5080 16GB
 
-## 폴더
+## 아키텍처
+
+![파트 1 엣지 비전 상세 아키텍처. M1~M10은 엣지 모듈 번호](../docs/images/architecture/02-part1-edge.png)
+
+파트 1 엣지 비전 상세 아키텍처. M1~M10은 엣지 모듈 번호
+
+## 지키는 기준
+
+- 평소 영상은 메모리에만 두고 12초가 지나면 사라진다. 디스크에 쓰지 않는다.
+- 사건이 확정되면 앞 10초와 뒤 10초를 묶어 암호화한 20초 클립만 밖으로 나간다.
+- VLM은 2초 창(카메라 3대 × 5fps = 30장)마다 한 줄만 출력하고, 형식이 틀린 창은 판정에서 뺀다.
+- 보이지 않는 구간은 정상으로 보지 않는다. 관측 카메라가 2대 미만이면 `observable=false`로 남긴다.
+- 서버와 연결이 끊겨도 집 안 경보는 울린다. 보내지 못한 메시지는 대기열에 쌓았다가 복구 후 보낸다.
+- 모델은 현재 칸과 신규 칸 두 개로 두고, 서명 확인이나 카나리에 실패하면 현재 칸을 유지한다.
+
+## 기술 스택
+
+| 구분 | 사용 기술 | 쓰는 곳 |
+|---|---|---|
+| 언어 | Python 3.12 | 엣지 전체 |
+| 카메라·보정 | OpenCV 4.x, ChArUco, aniposelib 0.8 | capture, calib |
+| 위험 판정 | PyTorch, Transformers 5.27, PEFT 0.22<br>Gemma 4 E2B-it bf16 + LoRA | vlm: 2초 창마다 한 줄 출력 |
+| 화재·연기 | Ultralytics 8.4 → ONNX Runtime GPU 1.32 | fire: 학습 후 ONNX로 실행 |
+| 자세 추정 | YOLO pose 또는 RTMPose(rtmlib) | pose: 사건 구간 2D 17관절 |
+| 3D 계산 | NumPy, 가중 DLT 삼각측량, One Euro 필터 | pose: 3D 관절과 떨림 제거 |
+| 판정 | 표준 라이브러리, PyYAML, Pydantic | decide: 상태 기계, 정책 파일 |
+| 영상·암호화 | FFmpeg H.264, cryptography(AES-256-GCM, Ed25519), HPKE 라이브러리(pyhpke 후보) | clip: 20초 클립과 키 감싸기 |
+| 전송 | httpx(mTLS), SQLite WAL | transport: 대기열과 재전송 |
+| 시험 | pytest, fake 모드(카메라 없이 실행) | tests, fake |
+
+## 폴더 구조
 
 | 폴더 | 내용 |
 |---|---|
@@ -24,3 +56,19 @@
 | `drift/` | 재투영 오차, 재보정 신호 |
 | `fake/` | 카메라 없이 실행하는 가짜 입력 |
 | `tests/` | 단위 테스트 |
+
+## 다른 파트와 주고받는 것
+
+| 방향 | 내용 | 상대·형식 |
+|---|---|---|
+| 나감 | event, state, device, log | 수집 API |
+| 나감 | 20초 암호문 + 감싼 키 | 재생 서비스 |
+| 받음 | 서명된 모델 패키지 | 파트 4 |
+| 받음 | 수신자 목록, 방 구역 | 계정 서버 |
+| 받음 | 설명 요청(event_id) | 판정 그래프 |
+
+**관련 README:** [services/ingest/](../services/ingest/README.md) · [ml/](../ml/README.md) · [infra/](../infra/README.md) · [account/](../account/README.md) · [schemas/](../schemas/README.md)
+
+---
+
+다음: [ml/](../ml/README.md)

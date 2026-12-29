@@ -1,11 +1,42 @@
 # viewer: 공통 뷰어 코어·PC 모니터링
 
+[← 전체 README](../README.md)
+
 사건 20초를 3D로 재생하는 공통 코어와 Windows PC 프로그램이다. 코어는 폰 앱에서도 쓴다.
 
-- 담당: 파트 6 · 서정길
-- 기술: TypeScript, Electron, React, Vite, three.js, Spark.js
+- **담당:** 파트 6 · 서정길
+- **실행 환경:** TypeScript · Windows .exe, 폰 WebView
 
-## 폴더
+## 아키텍처
+
+![파트 6 리얼리티뷰·PC 모니터링 상세 아키텍처. 아래쪽 PC 모니터링 프로그램이 이 폴더다](../docs/images/architecture/09-part6-reality.png)
+
+파트 6 리얼리티뷰·PC 모니터링 상세 아키텍처. 아래쪽 PC 모니터링 프로그램이 이 폴더다
+
+![기획서 시안: 같은 시점의 3D 모델링 뷰와 리얼리티뷰](../docs/images/concept/pc-viewer.jpg)
+
+기획서 시안: 같은 시점의 3D 모델링 뷰와 리얼리티뷰
+
+## 지키는 기준
+
+- 리얼리티뷰, 3D 모델링 뷰, 원본은 같은 시각과 같은 시점을 공유하며 전환한다.
+- 자산이 없거나 렌더에 실패하면 3D 모델링 뷰를 보여준다.
+- 보지 못한 구간은 자세를 지어내지 않고 "추정 불가"로 표시한다. 불과 연기는 붉은 마커로만 표시한다.
+- PC에서 원본은 메모리에서만 복호화하고, 개인키는 Windows 보호 저장소에 둔다.
+- 공통 뷰어 코어는 보호자 폰 앱도 같은 코드를 쓴다.
+
+## 기술 스택
+
+| 구분 | 사용 기술 | 쓰는 곳 |
+|---|---|---|
+| 언어 | TypeScript 7.1, Python 3.12 | viewer/ · reality/ |
+| PC 프로그램 | Electron 45, electron-builder 26, electron-updater | Windows .exe 설치본과 업데이트 |
+| 화면 | React 19, Vite 8 | 사건 목록, 타임라인, 보기 전환 |
+| 3D 렌더링 | three.js 0.188, Spark.js 2.4(가우시안 렌더러) | 리얼리티뷰와 3D 모델링 뷰 |
+| 관절 구동 | Spark.js SplatSkinning | 17관절로 아바타 움직이기 |
+| 복호화·키 | hpke-js 1.8, AES-256-GCM, safeStorage | 원본은 메모리에서만 재생 |
+
+## 폴더 구조
 
 | 폴더 | 내용 |
 |---|---|
@@ -15,3 +46,19 @@
 | `desktop/main/` | 로그인, 키, 다운로드, 업데이트 |
 | `desktop/renderer/` | React 화면 |
 | `mobile/` | 폰 WebView용 묶음 |
+
+## 다른 파트와 주고받는 것
+
+| 방향 | 내용 | 상대·형식 |
+|---|---|---|
+| 받음 | 20초 좌표, 암호문, 감싼 키 | GET /replay |
+| 받음 | 로그인, 열람 권한 | Keycloak, 계정 서버 |
+| 나감 | 방 구역 | 계정 서버 |
+| 나감 | 피드백 | feedback.v1 |
+| 제공 | 공통 뷰어 코어 | 파트 5 앱 |
+
+**관련 README:** [reality/](../reality/README.md) · [services/replay/](../services/replay/README.md) · [account/](../account/README.md) · [app/](../app/README.md) · [schemas/](../schemas/README.md)
+
+---
+
+이전: [app/](../app/README.md) · 다음: [reality/](../reality/README.md)
