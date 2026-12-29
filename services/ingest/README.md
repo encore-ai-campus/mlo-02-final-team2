@@ -4,7 +4,7 @@
 
 엣지 메시지를 mTLS로 받아 바로 Kafka에 넣는다. 업로드 주소도 발급한다.
 
-- **담당:** 파트 4 · 이어진
+- **파트:** 4
 - **기술:** FastAPI, Uvicorn, Pydantic, confluent-kafka
 
 ## 아키텍처

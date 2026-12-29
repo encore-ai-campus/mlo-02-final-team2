@@ -55,7 +55,7 @@
 
 ## 3. 전체 아키텍처
 
-상자 앞 숫자는 담당 파트 번호이고, 점선 상자는 담당자를 아직 정하지 않은 서비스입니다. 실시간 경로와 학습 경로를 나눠 학습이 무거워도 알림이 늦어지지 않게 했습니다.
+상자 앞 숫자는 파트 번호입니다. 실시간 경로와 학습 경로를 나눠 학습이 무거워도 알림이 늦어지지 않게 했습니다.
 
 ![뷰엉이 전체 상세 아키텍처](docs/images/architecture/01-overall.png)
 
@@ -63,26 +63,26 @@
 
 각 README에 상세 아키텍처 그림, 지키는 기준, 기술 스택, 하위 폴더, 다른 파트와 주고받는 것이 있습니다.
 
-| 파트 | 담당 | README | 맡는 일 |
-|---|---|---|---|
-| 1. 엣지 비전 | 유성원 | [edge/](edge/README.md) | 카메라 수신, 위험 판정, 20초 암호화 |
-| 2. 위험 모델·자동 학습 | 홍석환 | [ml/](ml/README.md) | VLM 학습·평가, 판정 그래프, 사례 검색 |
-| 3. 데이터 표준화·데이터셋 | 박준범 | [data/](data/README.md) | 표준 사전, 변환, 품질 검사, 학습 테이블 |
-| 4. 메시징·데이터 레이크·인프라 | 이어진 | [infra/](infra/README.md) | Kafka, Delta Lake, 재학습 실행, 배포, 관측 |
-| 5. 알림·보호자 앱 | 류지예 | [app/](app/README.md) | 긴급 알림, 사건 확인, 피드백, 호출 |
-| 6. 리얼리티뷰·PC 모니터링 | 서정길 | [viewer/](viewer/README.md), [reality/](reality/README.md) | 3D 뷰어, PC 프로그램, 방·아바타 제작 |
-| 7. 계정·기기 관리·보안 | 서정길 | [account/](account/README.md) | 로그인, 가구·기기 권한, 원본 암호화 규격 |
-| 공통 | 전 파트 | [schemas/](schemas/README.md), [prompts/](prompts/README.md), [tests/](tests/README.md), [docs/](docs/README.md) | 연결 규격, 프롬프트 기록, 통합 테스트, 문서 |
+| 파트 | README | 내용 |
+|---|---|---|
+| 1. 엣지 비전 | [edge/](edge/README.md) | 카메라 수신, 위험 판정, 20초 암호화 |
+| 2. 위험 모델·자동 학습 | [ml/](ml/README.md) | VLM 학습·평가, 판정 그래프, 사례 검색 |
+| 3. 데이터 표준화·데이터셋 | [data/](data/README.md) | 표준 사전, 변환, 품질 검사, 학습 테이블 |
+| 4. 메시징·데이터 레이크·인프라 | [infra/](infra/README.md) | Kafka, Delta Lake, 재학습 실행, 배포, 관측 |
+| 5. 알림·보호자 앱 | [app/](app/README.md) | 긴급 알림, 사건 확인, 피드백, 호출 |
+| 6. 리얼리티뷰·PC 모니터링 | [viewer/](viewer/README.md), [reality/](reality/README.md) | 3D 뷰어, PC 프로그램, 방·아바타 제작 |
+| 7. 계정·기기 관리·보안 | [account/](account/README.md) | 로그인, 가구·기기 권한, 원본 암호화 규격 |
+| 공통 | [schemas/](schemas/README.md), [prompts/](prompts/README.md), [tests/](tests/README.md), [docs/](docs/README.md) | 연결 규격, 프롬프트 기록, 통합 테스트, 문서 |
 
 서버 프로그램은 [services/](services/README.md)에 모았습니다.
 
-| 서비스 | 하는 일 | 담당 |
-|---|---|---|
-| [이벤트 수집 API](services/ingest/README.md) | 엣지 메시지를 mTLS로 받아 바로 Kafka에 넣는다. 업로드 주소도 발급한다. | 파트 4 · 이어진 |
-| [판정 그래프 실행 서비스](services/decision/README.md) | event.v1을 받아 ml/graph의 판정 그래프를 실행하고, 등급과 설명 갱신을 알림 서비스로 넘긴다. | 담당 확정 필요 |
-| [모델 서빙 API](services/serving/README.md) | 등록된 모델을 API로 제공한다. | 파트 4 · 이어진 |
-| [알림 서비스](services/notify/README.md) | 알림 선별, 중복 억제, 수신자 조회, FCM 발송을 맡는다. | 담당 확정 필요 |
-| [재생 서비스](services/replay/README.md) | 사건 20초 좌표와 암호문 내려받기 주소를 주고, 암호문 보관·삭제를 맡는다. 열람 권한은 계정 서버에 확인한다. | 담당 확정 필요 |
+| 서비스 | 하는 일 |
+|---|---|
+| [이벤트 수집 API](services/ingest/README.md) | 엣지 메시지를 mTLS로 받아 바로 Kafka에 넣는다. 업로드 주소도 발급한다. |
+| [판정 그래프 실행 서비스](services/decision/README.md) | event.v1을 받아 ml/graph의 판정 그래프를 실행하고, 등급과 설명 갱신을 알림 서비스로 넘긴다. |
+| [모델 서빙 API](services/serving/README.md) | 등록된 모델을 API로 제공한다. |
+| [알림 서비스](services/notify/README.md) | 알림 선별, 중복 억제, 수신자 조회, FCM 발송을 맡는다. |
+| [재생 서비스](services/replay/README.md) | 사건 20초 좌표와 암호문 내려받기 주소를 주고, 암호문 보관·삭제를 맡는다. 열람 권한은 계정 서버에 확인한다. |
 
 ## 5. 폴더 구조
 
@@ -200,7 +200,7 @@ mlo-02-final-team2/
 - 강의실을 모의 집으로 쓰는 시연입니다. 침입 감지는 범위에 없습니다.
 - 두 대 이상의 카메라가 가려지면 3D를 만들 수 없어 관측 불가로 남깁니다.
 - 리얼리티뷰는 실시간이 아니라 위험 구간 20초를 사후에 재현하며, 미리 학습한 방과 인물만 그립니다.
-- 판정, 알림, 재생 서비스의 담당과 객체 저장소 제품은 아직 정하지 않았습니다.
+- 객체 저장소 제품은 아직 정하지 않았습니다.
 - 재학습에 쓰는 학습용 클립은 보호자용 원본과 별개이며, 수집 동의 항목을 정해야 쓸 수 있습니다.
 
 ## 11. 저장소 규칙
