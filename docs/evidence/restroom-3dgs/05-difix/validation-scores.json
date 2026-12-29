@@ -1,0 +1,7 @@
+{
+ "_source": "/root/3dgs/results/<run>/stats/val_step*.json (마지막 스텝)",
+ "restroom_s2_clean_30000": {"psnr": 31.93246841430664, "ssim": 0.9610453248023987, "lpips": 0.15112246572971344, "num_GS": 1000000, "file": "val_step29999.json"},
+ "restroom_s2_clean_30000_difix": {"psnr": 32.7525634765625, "ssim": 0.9639942049980164, "lpips": 0.14293061196804047, "num_GS": 1000000, "file": "val_step41999.json"},
+ "restroom_s2_clean_30000_difixft": {"psnr": 32.851036071777344, "ssim": 0.9641290307044983, "lpips": 0.14349433779716492, "num_GS": 1000000, "file": "val_step41999.json"},
+ "restroom_s2_clean_30000_difixft_hd": {"psnr": 32.9843864440918, "ssim": 0.9649466872215271, "lpips": 0.13744185864925385, "num_GS": 3000000, "file": "val_step44999.json"}
+}

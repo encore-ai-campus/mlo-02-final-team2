@@ -14,6 +14,7 @@
 | `parts/` | 파트별 계획 |
 | `retrospective/` | 회고 |
 | `deliverables/` | 산출물 |
+| [`evidence/`](evidence/restroom-3dgs/README.md) | 시험 캡처와 측정값 |
 
 ## 그림
 
