@@ -1,0 +1,261 @@
+# 개발 환경: Kafka 3대, Schema Registry, Spark, Airflow, MLflow, PostgreSQL
+# 처음 한 번 python infra/compose/init_env.py 로 .env 를 만든 뒤 실행한다. 사용법은 README.md
+name: viewongi
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-kafka-env: &kafka-env
+  CLUSTER_ID: rP4ItwKqSziFacSYtR6oUg
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+  KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:19092
+  # 아래 각 브로커의 EXTERNAL 주소는 localhost 대신 127.0.0.1 로 알린다.
+  # Windows 는 localhost 를 IPv6 로 먼저 시도해 접속마다 2초씩 늦어진다.
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  # infra/README.md 기준: 복제 3, 최소 동기 복제본 2. 한 대가 내려가도 쓰기가 된다.
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 2
+  # 오타로 토픽이 생기지 않게 자동 생성을 끈다.
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+
+x-kafka: &kafka
+  <<: *common
+  image: apache/kafka:4.4.0
+  mem_limit: 1g
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+    interval: 30s
+    timeout: 20s
+    retries: 5
+    start_period: 60s
+    start_interval: 5s
+
+x-spark: &spark
+  <<: *common
+  image: viewongi/spark:4.1.4-delta4.5.0
+  build:
+    context: ./spark
+
+x-airflow: &airflow
+  <<: *common
+  image: apache/airflow:3.4.1-python3.12
+  environment:
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?init_env.py 를 먼저 실행하세요}@postgres:5432/airflow
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: 4
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+    # 개발용: 이 PC 에서만 열리는 화면이라 로그인 없이 쓴다. 서버 배포에는 쓰지 않는다.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?init_env.py 를 먼저 실행하세요}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:?init_env.py 를 먼저 실행하세요}
+    AIRFLOW__API__WORKERS: 1
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?init_env.py 를 먼저 실행하세요}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # 새 DAG 파일을 찾는 주기(초). 기본 300초는 개발할 때 너무 길다.
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: 30
+  volumes:
+    - ../airflow/dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+
+services:
+  kafka-1:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-1:9092,EXTERNAL://127.0.0.1:${KAFKA_1_PORT:-19092}
+    ports: ["127.0.0.1:${KAFKA_1_PORT:-19092}:19092"]
+    volumes: ["kafka-1:/var/lib/kafka/data"]
+
+  kafka-2:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-2:9092,EXTERNAL://127.0.0.1:${KAFKA_2_PORT:-29092}
+    ports: ["127.0.0.1:${KAFKA_2_PORT:-29092}:19092"]
+    volumes: ["kafka-2:/var/lib/kafka/data"]
+
+  kafka-3:
+    <<: *kafka
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:9092,EXTERNAL://127.0.0.1:${KAFKA_3_PORT:-39092}
+    ports: ["127.0.0.1:${KAFKA_3_PORT:-39092}:19092"]
+    volumes: ["kafka-3:/var/lib/kafka/data"]
+
+  schema-registry:
+    <<: *common
+    image: confluentinc/cp-schema-registry:8.4.1
+    mem_limit: 768m
+    depends_on:
+      kafka-1: { condition: service_healthy }
+      kafka-2: { condition: service_healthy }
+      kafka-3: { condition: service_healthy }
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka-1:9092,PLAINTEXT://kafka-2:9092,PLAINTEXT://kafka-3:9092
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms128m -Xmx384m
+    ports: ["127.0.0.1:${SCHEMA_REGISTRY_PORT:-18085}:8081"]
+    healthcheck:
+      # 이미지에 curl 이 없어 bash 로 HTTP 200 을 확인한다.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8081; printf 'GET /subjects HTTP/1.0\\r\\n\\r\\n' >&3; read -r _ code _ <&3; [ \"$$code\" = 200 ]"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+      start_interval: 5s
+
+  postgres:
+    <<: *common
+    image: postgres:17.12
+    mem_limit: 512m
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?init_env.py 를 먼저 실행하세요}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?init_env.py 를 먼저 실행하세요}
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD:?init_env.py 를 먼저 실행하세요}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      # 처음 초기화 중인 임시 서버는 TCP 를 열지 않으므로 127.0.0.1 로 확인한다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -q"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+
+  mlflow:
+    <<: *common
+    image: ghcr.io/mlflow/mlflow:v3.19.0-full
+    mem_limit: 1g
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://mlflow:${MLFLOW_DB_PASSWORD:?init_env.py 를 먼저 실행하세요}@postgres:5432/mlflow
+      MLFLOW_ARTIFACTS_DESTINATION: /mlflow/artifacts
+      # MLflow 3 은 모르는 Host 헤더를 막는다. 다른 컨테이너는 mlflow:5000 으로 부른다.
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:*,127.0.0.1:*"
+      # LLM 평가용 작업 프로세스 7개가 메모리를 약 1.2GiB 쓴다. 실험 기록과 모델 등록에는 필요 없다.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "2", "--serve-artifacts"]
+    ports: ["127.0.0.1:${MLFLOW_PORT:-15000}:5000"]
+    volumes: ["mlflow-artifacts:/mlflow/artifacts"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+      start_interval: 5s
+
+  spark-master:
+    <<: *spark
+    hostname: spark-master
+    mem_limit: 1g
+    environment:
+      SPARK_DAEMON_MEMORY: 512m
+    command: ["/usr/local/lib/python3.12/site-packages/pyspark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    ports: ["127.0.0.1:${SPARK_MASTER_UI_PORT:-18081}:8080"]
+    volumes: ["lake:/data/lake"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request as u; s=json.load(u.urlopen('http://spark-master:8080/json/', timeout=5)); raise SystemExit(s['status']!='ALIVE')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 3s
+
+  spark-worker:
+    <<: *spark
+    mem_limit: 3g
+    depends_on:
+      spark-master: { condition: service_healthy }
+    environment:
+      SPARK_DAEMON_MEMORY: 512m
+      SPARK_WORKER_DIR: /opt/spark-work
+    command: ["/usr/local/lib/python3.12/site-packages/pyspark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "2", "--memory", "2g", "--webui-port", "8081", "spark://spark-master:7077"]
+    ports: ["127.0.0.1:${SPARK_WORKER_UI_PORT:-18082}:8081"]
+    volumes: ["lake:/data/lake"]
+    healthcheck:
+      # 화면만 뜬 상태가 아니라 마스터에 등록된 것까지 확인한다.
+      test: ["CMD", "python", "-c", "import json,urllib.request as u; u.urlopen('http://localhost:8081/', timeout=5); s=json.load(u.urlopen('http://spark-master:8080/json/', timeout=5)); raise SystemExit(s['aliveworkers']<1)"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+      start_interval: 3s
+
+  airflow-api-server:
+    <<: *airflow
+    mem_limit: 1536m
+    depends_on:
+      postgres: { condition: service_healthy }
+    # DB 준비를 여기서 끝내고, 나머지 Airflow 서비스는 이 서비스가 뜬 뒤 시작한다.
+    command: ["bash", "-c", "airflow db migrate && exec airflow api-server"]
+    ports: ["127.0.0.1:${AIRFLOW_PORT:-18080}:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v2/monitor/health >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+      start_interval: 5s
+
+  airflow-scheduler:
+    <<: *airflow
+    mem_limit: 1536m
+    depends_on:
+      airflow-api-server: { condition: service_healthy }
+    command: ["airflow", "scheduler"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8974/health >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+      start_interval: 5s
+
+  airflow-dag-processor:
+    <<: *airflow
+    mem_limit: 1g
+    depends_on:
+      airflow-api-server: { condition: service_healthy }
+    command: ["airflow", "dag-processor"]
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --hostname \"$$HOSTNAME\" >/dev/null 2>&1"]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 120s
+      start_interval: 10s
+
+volumes:
+  kafka-1:
+  kafka-2:
+  kafka-3:
+  postgres:
+  mlflow-artifacts:
+  airflow-logs:
+  # 객체 저장소 제품이 정해질 때까지 Delta 테이블을 두는 자리
+  lake:
