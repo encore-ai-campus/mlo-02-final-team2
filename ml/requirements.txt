@@ -1,0 +1,53 @@
+# 뷰엉이 VLM 학습 환경 (Gemma 4 E2B-it + LoRA)
+# 설치: pip install -r ml/requirements.txt
+#
+# [CUDA 빌드 선택]
+# - RTX 5080(Blackwell)은 cu128 이상 빌드가 필요하다(cu126 이하는 미지원).
+# - 드라이버 616.56은 CUDA 13.4까지 지원(nvidia-smi 기준). 드라이버는 하위 호환이라
+#   cu128, cu130 모두 동작한다.
+# - cu128 인덱스는 torch 2.11에서 멈췄고, cu130은 2.14.1까지 있다.
+#   더 최신 torch를 쓰려고 cu130을 고른다.
+# - 서버(RTX Spark) 재학습 환경도 같은 torch·CUDA 조합으로 맞춘다.
+#
+# [버전 고정 이유]
+# PyPI의 Windows용 torch는 CPU 전용이고 버전이 더 높아서(2.15.0+cpu),
+# 버전을 안 적으면 pip가 CPU판을 고른다. 그래서 +cu130 빌드를 정확히 고정한다.
+--extra-index-url https://download.pytorch.org/whl/cu130
+
+# 딥러닝 기반
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+
+# 모델 로딩·학습
+# 버전에 민감한 패키지라 고정한다. 5.27.0에서 Gemma4 클래스와
+# AutoModelForMultimodalLM 존재 확인(2026-12-10).
+# 올릴 때는 model.py 로딩 테스트를 다시 통과한 뒤 함께 올린다.
+transformers==5.27.0
+accelerate==1.16.0
+peft==0.22.0      # LoRA
+
+# 이미지 입력
+pillow==13.0.0
+
+# 데이터 (data/)
+datasets==5.2.0   # OmniFall 라벨·분할 불러오기 (load_dataset)
+pandas==3.1.2     # 구간 표 다루기
+numpy==2.5.5
+av==19.0.2        # 영상 디코딩. OF-Syn은 AV1 인코딩이라 PyAV 사용
+omnifall==0.2.0   # OF-Staged 영상 받기·변환 (omnifall prepare)
+#   ※ ffmpeg는 pip 밖에서 설치한다(winget install Gyan.FFmpeg). 6.0 이상 필요, 9.1에서 확인(2026-12-21).
+#   ※ ffmpeg 9.x는 -vsync가 없어 up_fall 변환이 실패한다. 설치 뒤
+#     .venv/Lib/site-packages/omnifall/_prepare.py 의 "-vsync", "2" 를 "-fps_mode", "vfr" 로 바꾼다(같은 뜻).
+#   ※ up_fall 원본에 이름이 시각 형식이 아닌 PNG(복사본)가 섞여 변환이 멈춘다. 같은 파일 _up_fall_encoder 의
+#     frames = sorted(source.glob("*.png")) 에서 이름이 "연-월-일T시_분_초.숫자.png" 인 파일만 남기게 바꾼다.
+#   ※ up_fall 영상 하나의 변환이 실패하면 전체가 멈춘다. 같은 파일 _fetch_up_fall 에서 변환 실패(RuntimeError)는
+#     경고만 내고 건너뛰게 바꾼다(encode_or_skip). 건너뛴 목록은 실행 끝에 출력된다.
+#     패키지를 다시 설치하면 다시 고쳐야 한다.
+
+# 학습 모니터링 (기록은 프로젝트 안의 ml/mlruns/ 에만 남는다. 화면: python -m ml.vlm.tracking)
+mlflow==3.18.1
+
+
+# 데이터 확인을 위한 ipynb 전용
+pandas==3.1.2
+ipykernel==7.4.0

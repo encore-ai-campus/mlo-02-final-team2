@@ -94,3 +94,8 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 실제 데이터와 개인 자료 (코드만 올린다)
+/data/dataset/
+/reference/
+/.cache/
