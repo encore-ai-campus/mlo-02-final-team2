@@ -38,6 +38,8 @@ x-kafka: &kafka
   image: apache/kafka:4.4.0
   mem_limit: 1g
   stop_grace_period: 30s
+  # 이미지가 쓰지 않는 폴더에 이름 없는 볼륨을 만들어 재시작마다 쌓이므로 임시 메모리로 대신한다.
+  tmpfs: ["/etc/kafka/secrets:size=1m", "/mnt/shared/config:size=1m"]
   healthcheck:
     test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
     interval: 30s
@@ -106,6 +108,7 @@ services:
     <<: *common
     image: confluentinc/cp-schema-registry:8.4.1
     mem_limit: 768m
+    tmpfs: ["/etc/schema-registry/secrets:size=1m"]  # 위 Kafka 와 같은 이유
     depends_on:
       kafka-1: { condition: service_healthy }
       kafka-2: { condition: service_healthy }
