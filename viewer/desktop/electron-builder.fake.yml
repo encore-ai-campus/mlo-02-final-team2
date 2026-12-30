@@ -1,0 +1,9 @@
+# 서버 없이 눌러 보는 시험판. 정식판과 함께 설치해도 섞이지 않게 이름을 나눈다.
+extends: ./electron-builder.yml
+appId: com.viewongi.guardian.trial
+productName: ViewongiTrial
+directories: { output: release/trial }
+extraResources: [{ from: fake/assets, to: sample, filter: ["*.mp4"] }]
+nsis:
+  shortcutName: 뷰엉이 시험판
+  artifactName: Viewongi-Trial-Setup-${version}.${ext}

@@ -1,0 +1,5 @@
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.input { height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; background: var(--panel); font-size: 15px; font-weight: 400; user-select: text; }
+.input[aria-invalid='true'] { border: 2px solid var(--danger); padding: 0 11px; }
+.input:disabled { background: var(--soft); color: var(--sub); border-color: var(--line); }
+.error { display: flex; gap: 5px; align-items: center; font-size: 13px; font-weight: 500; color: var(--danger); }

@@ -1,0 +1,9 @@
+.stack { display: flex; flex-direction: column; align-items: center; }
+.title { font-size: 30px; line-height: 1.35; font-weight: 700; }
+.qr { margin-top: 32px; min-height: 356px; }
+.wait { width: 298px; }
+.help { margin-top: 30px; font-size: 16px; line-height: 1.6; color: var(--sub); }
+.help strong { color: var(--ink); }
+.code { margin-top: 32px; padding: 30px 52px; border-radius: 20px; background: var(--primary-soft); font-size: 76px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; }
+.lead { margin-top: 28px; font-size: 17px; line-height: 1.65; }
+.note { margin: 14px 0 32px; line-height: 1.6; color: var(--sub); }

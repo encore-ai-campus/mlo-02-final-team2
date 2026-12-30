@@ -1,0 +1,18 @@
+.list { min-height: 0; display: flex; flex-direction: column; }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 4px; }
+.head h1 { font-size: 19px; }
+.head select { height: 44px; padding: 0 10px; border: 1px solid var(--field); border-radius: 10px; background: var(--panel); font-size: 14px; font-weight: 600; }
+.scroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 0 6px 6px; }
+.scroll h2 { padding: 14px 4px 8px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.day { display: flex; flex-direction: column; gap: 8px; }
+.arrived { margin-top: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--danger-soft); color: var(--danger); font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+.card { padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: left; display: flex; flex-direction: column; gap: 7px; }
+.card:hover { background: var(--soft); }
+.card strong { font-size: 16px; }
+.on, .on:hover { padding: 12px 14px; border: 2px solid var(--primary); background: var(--primary-soft); }
+.top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--sub); }
+.answer { font-size: 13px; color: var(--sub); }
+.open { font-weight: 600; color: var(--primary); }
+.when { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 14px; color: var(--sub); }
+h2.name { font-size: 21px; margin-bottom: 8px; }
+.small { margin-top: 10px; font-size: 13px; color: var(--sub); }

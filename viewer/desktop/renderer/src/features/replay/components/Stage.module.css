@@ -1,0 +1,17 @@
+.stage { position: relative; flex: 1; min-height: 0; border-radius: 14px; overflow: hidden; background: #0c1322; color: #fff; }
+.canvas { position: absolute; inset: 0; cursor: grab; }
+.canvas:active { cursor: grabbing; }
+.chip, .gap, .notice { position: absolute; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; background: var(--glass); color: #fff; font-size: 14px; font-weight: 500; padding: 0 12px; min-height: 36px; }
+button.chip { min-height: 44px; font-weight: 600; }
+button.chip:hover { background: rgb(40 54 86 / 0.92); }
+.chip[data-at='top-left'] { left: 14px; top: 14px; }
+.chip[data-at='top-right'] { right: 14px; top: 14px; }
+.chip[data-at='bottom-left'] { left: 14px; bottom: 14px; }
+.gap { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 16px; padding: 14px 20px; }
+.notice { left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 6px 6px 16px; background: #fff; color: #14213d; max-width: 70%; z-index: 1; }
+.notice button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; flex: none; }
+.notice button:hover { background: #e6edfc; }
+.zoom { position: absolute; right: 14px; bottom: 14px; border-radius: 11px; background: var(--glass); display: flex; flex-direction: column; overflow: hidden; }
+.zoom button { color: #fff; }
+.zoom button:hover { background: rgb(255 255 255 / 0.14); }
+.stage :focus-visible { outline-color: #8bb0f8; outline-offset: -3px; }

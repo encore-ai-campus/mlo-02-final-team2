@@ -1,0 +1,7 @@
+.box { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.frame { padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #fff; margin-bottom: 12px; }
+.frame svg { display: block; }
+.time { display: flex; justify-content: space-between; font-size: 15px; }
+.time span { color: var(--sub); }
+.track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.track div { height: 100%; border-radius: 3px; background: var(--primary); }

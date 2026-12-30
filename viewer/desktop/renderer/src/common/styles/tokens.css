@@ -1,0 +1,48 @@
+/* 색은 이 파일에서만 정한다. 값은 스타일 가이드와 같다. */
+:root {
+  --bg: #eceff5;
+  --panel: #ffffff;
+  --soft: #f3f5fa;
+  --line: #d9dfea;
+  --field: #7c89a3;
+  --track: #c9d2e2;
+  --ink: #14213d;
+  --sub: #53607a;
+  --primary: #1a56db;
+  --primary-hover: #1648b8;
+  --primary-press: #113a96;
+  --on-primary: #ffffff;
+  --primary-soft: #e6edfc;
+  --danger: #c8232c;
+  --danger-soft: #fdeaea;
+  --warning: #8a5300;
+  --warning-soft: #fdf1dc;
+  --ok: #0b6b60;
+  --ok-soft: #e0f3f0;
+  --navy: #14213d;
+  --navy-sub: #a9bbe3;
+  --glass: rgb(12 19 34 / 0.82);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0c1322;
+  --panel: #151e31;
+  --soft: #1d2840;
+  --line: #2a3650;
+  --field: #6f7f9f;
+  --track: #3a4865;
+  --ink: #eef2fa;
+  --sub: #a5b1c8;
+  --primary: #6f9cf5;
+  --primary-hover: #8bb0f8;
+  --primary-press: #a9c5fb;
+  --on-primary: #0c1322;
+  --primary-soft: #20315a;
+  --danger: #ff8b8b;
+  --danger-soft: #43202a;
+  --warning: #f5bd6b;
+  --warning-soft: #3d2f1b;
+  --ok: #62d0c2;
+  --ok-soft: #17393a;
+  color-scheme: dark;
+}

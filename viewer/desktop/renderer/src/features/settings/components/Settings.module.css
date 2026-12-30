@@ -1,0 +1,9 @@
+.list { display: flex; flex-direction: column; gap: 16px; }
+.group { padding: 20px 24px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.group h2 { font-size: 19px; }
+.row { display: flex; align-items: center; gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row > div:first-child { flex: 1; }
+.row h3 { font-size: 16px; }
+.row p { margin-top: 4px; font-size: 14px; color: var(--sub); }
+.lock { color: var(--sub); }

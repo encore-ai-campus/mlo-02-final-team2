@@ -1,0 +1,2 @@
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.card > h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; }

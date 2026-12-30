@@ -1,0 +1,4 @@
+.group { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.item { height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: transparent; display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.item:hover { background: var(--soft); }
+.on, .on:hover { background: var(--primary); color: var(--on-primary); }

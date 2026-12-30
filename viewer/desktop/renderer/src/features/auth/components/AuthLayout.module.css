@@ -1,0 +1,12 @@
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 460px minmax(0, 1fr); }
+.side { background: var(--navy); color: #fff; padding: 56px 48px; display: flex; flex-direction: column; min-height: 0; }
+.slogan { margin-top: 28px; font-size: 32px; line-height: 1.4; font-weight: 800; }
+.steps { margin-top: auto; display: flex; flex-direction: column; gap: 26px; }
+.steps li { display: flex; gap: 14px; color: var(--navy-sub); font-size: 15px; }
+.steps li > span:last-child { display: flex; flex-direction: column; gap: 3px; padding-top: 4px; }
+.steps strong { font-size: 17px; }
+.no { width: 32px; height: 32px; flex: none; border: 2px solid #6d86bd; border-radius: 50%; display: grid; place-items: center; font-weight: 700; }
+.reached strong, .reached .no { color: #fff; }
+.now { color: #d5dff5; }
+.now .no { background: #fff; border-color: #fff; color: var(--navy); }
+.content { min-height: 0; overflow: auto; display: grid; place-items: center; padding: 24px; background: var(--panel); text-align: center; }
