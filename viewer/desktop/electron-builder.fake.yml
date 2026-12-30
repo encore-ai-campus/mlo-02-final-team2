@@ -2,6 +2,8 @@
 extends: ./electron-builder.yml
 appId: com.viewongi.guardian.trial
 productName: ViewongiTrial
+# 설치 폴더 이름은 package.json의 name을 따르므로 시험판은 따로 준다.
+extraMetadata: { name: viewongi-guardian-pc-trial }
 directories: { output: release/trial }
 extraResources: [{ from: fake/assets, to: sample, filter: ["*.mp4"] }]
 nsis:
