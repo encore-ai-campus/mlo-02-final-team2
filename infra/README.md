@@ -41,7 +41,7 @@
 
 | 폴더 | 내용 |
 |---|---|
-| `compose/` | 개발 환경 한 번에 기동 |
+| [`compose/`](compose/README.md) | 개발 환경 한 번에 기동 |
 | `kafka/` | 토픽 생성, 복제·보관 설정, ACL |
 | `streaming/` | Kafka → bronze |
 | `lake/` | bronze → silver → gold 작업 |
