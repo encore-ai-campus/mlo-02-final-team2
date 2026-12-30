@@ -13,6 +13,8 @@
 
 파트 3 데이터 표준화·데이터셋 상세 아키텍처
 
+> 그림은 최초 학습 전 설계다. 행동 코드와 창 길이는 2026-12-30 최초 학습 보고서에 맞춘 [schemas/](../schemas/README.md)와 아래 내용을 따른다.
+
 ## 지키는 기준
 
 - 모든 파트는 표준 사전 하나만 쓴다. 관절 17점, 좌표 m, 시각 UTC 밀리초가 기준이다.
@@ -29,7 +31,7 @@
 | 변환 | NumPy, pandas, Pydantic | NTU 25→17관절, 30→10Hz, AI-Hub JSON |
 | 대용량 처리 | PySpark 4.3, Delta Lake 4.5 | silver·gold 테이블 |
 | 품질 검사 | Great Expectations 1.25 | 규칙 8개, 실패 행 격리 |
-| 영상 처리 | OpenCV, FFmpeg, 파트 1의 자세 추정 | 2초 창 자르기, 관절 추출 |
+| 영상 처리 | OpenCV, FFmpeg, 파트 1의 자세 추정 | 2.5초 창(5fps, 13장) 자르기, 관절 추출 |
 | 라벨 | 약한 라벨 → 검토 → 확정 라벨 | LBL_WEAK, LBL_CONFIRMED |
 | 재현 | Delta 시간 여행, MLflow data_version | 모델에서 학습 데이터까지 역추적 |
 | 데이터 실험 | scikit-learn (E0 베이스라인, E1~E3) | 분할 누수·라벨 품질 실험, 선택 |

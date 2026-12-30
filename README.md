@@ -47,7 +47,7 @@
 
 ## 2. 서비스 흐름
 
-1. **감지:** 엣지가 웹캠 3대 영상을 메모리에서 처리해 2초마다 위험을 판정합니다. ([edge/](edge/README.md), [ml/](ml/README.md))
+1. **감지:** 엣지가 웹캠 3대 영상을 메모리에서 처리해 2.5초 분량씩 위험을 판정합니다. ([edge/](edge/README.md), [ml/](ml/README.md))
 2. **알림:** 사건이 확정되면 보호자 폰에 바로 알림이 갑니다. 서버가 끊겨도 집 안 경보는 울립니다. ([services/](services/README.md), [app/](app/README.md))
 3. **확인:** 앞뒤 10초의 3D 좌표와 암호화한 원본이 알림에 붙습니다. 폰에서는 3D 모델링 뷰와 원본을, PC에서는 리얼리티뷰까지 봅니다. ([viewer/](viewer/README.md), [reality/](reality/README.md))
 4. **피드백:** 보호자가 위험, 오탐, 판단 불가를 누르거나 놓친 상황을 신고합니다. ([app/](app/README.md), [data/](data/README.md))

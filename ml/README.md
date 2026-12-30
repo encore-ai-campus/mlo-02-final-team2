@@ -9,22 +9,25 @@ VLM 학습·평가, 판정 그래프, 사례 검색을 맡는다.
 
 ## 아키텍처
 
-![실시간 판정. VLM은 창마다 한 줄을 내고, 판정 그래프가 여러 창을 쌓아 사건으로 본다](../docs/images/architecture/03-part2-realtime.png)
+![실시간 판정. VLM은 창마다 행동 확률을 내고, 판정 그래프가 여러 창을 쌓아 사건으로 본다](../docs/images/architecture/03-part2-realtime.png)
 
-실시간 판정. VLM은 창마다 한 줄을 내고, 판정 그래프가 여러 창을 쌓아 사건으로 본다
+실시간 판정. VLM은 창마다 행동 확률을 내고, 판정 그래프가 여러 창을 쌓아 사건으로 본다
 
-![웹캠 입력부터 한 줄 출력까지](../docs/images/architecture/05-part2-vlm-io.png)
+![웹캠 입력부터 모델 출력까지](../docs/images/architecture/05-part2-vlm-io.png)
 
-웹캠 입력부터 한 줄 출력까지
+웹캠 입력부터 모델 출력까지
 
 ![학습과 자동 재학습](../docs/images/architecture/04-part2-retraining.png)
 
 학습과 자동 재학습
 
+> 그림은 최초 학습 전 설계다. 입력, 출력, 행동 코드, 손실은 2026-12-30 최초 학습 보고서에 맞춘 아래 내용을 따른다.
+
 ## 지키는 기준
 
-- 출력은 `WHERE=...; HOW=...; WHAT=...; WHY=...` 한 줄이고, 칸마다 정해진 값만 쓴다.
-- RISK는 모델이 아니라 코드가 HOW에서 계산한다. FALL은 FALL, FALLEN은 FLOOR, 나머지는 NONE이다.
+- 입력은 카메라 한 대의 2.5초 창(5fps, 13장)이다. 3대는 따로 판정하고, 한 대라도 위험이면 위험으로 본다.
+- 출력은 행동 10종의 확률이다. `ACTION=` 다음 자리의 점수만 읽고 문장은 만들지 않는다.
+- RISK는 모델이 아니라 코드가 계산한다. fall과 fallen의 확률 합이 0.5 이상이면 위험이고, 둘 중 높은 쪽이 fall이면 FALL, fallen이면 FLOOR다. 0.5 미만이면 NONE이다.
 - 과거 사례 검색은 등급과 재확인에만 쓴다. FALL 알림을 끄는 데는 쓰지 않는다.
 - 최초 알림은 설명을 기다리지 않는다. 설명은 나중에 같은 `event_id`의 알림에 붙인다.
 - 변화 신호가 와도 바로 재학습하지 않는다. 카메라 이동, 생활 변화, 정책 불일치를 먼저 가려내고 모델 성능 저하일 때만 재학습한다.
@@ -36,8 +39,8 @@ VLM 학습·평가, 판정 그래프, 사례 검색을 맡는다.
 |---|---|---|
 | 언어 | Python 3.12 | 학습, 평가, 판정 그래프 |
 | 기반 모델 | google/gemma-4-E2B-it (Apache 2.0), bf16 | 창 판정과 사건 설명 |
-| 학습 | PyTorch, Transformers 5.27, PEFT 0.22, TRL 1.20 | LoRA SFT, HOW 값에만 손실 |
-| 평가 | scikit-learn, 같은 파서·시험 세트 | 형식 준수율, HOW F1, 낙상 재현율, 시간당 오탐 |
+| 학습 | PyTorch, Transformers 5.27, PEFT 0.22, TRL 1.20 | LoRA 학습, 손실은 2 × 위험 구분 + 세부 행동 |
+| 평가 | scikit-learn, 같은 시험 세트 | 낙상 재현율, 오경보율, 행동별 F1, 시간당 오탐 |
 | 판정 그래프 | LangGraph 1.3 | 상태 누적, 분기, 재확인, 설명 요청 |
 | 사례 검색 | LangChain 1.7, FAISS 1.16 | gold.case_index 검색 |
 | 실험 관리 | MLflow 3.19 | 기준선·후보 비교, challenger → champion |
@@ -49,16 +52,16 @@ VLM 학습·평가, 판정 그래프, 사례 검색을 맡는다.
 
 | 폴더 | 내용 |
 |---|---|
-| `output/` | 한 줄 형식, 파서, RISK 계산 |
-| `dataset/` | OmniFall 매핑, 창 만들기, 정답 한 줄 (코드만, 데이터는 Git 제외) |
-| `train/` | LoRA SFT, 손실 마스크, 설정 |
+| `output/` | 행동 확률, RISK 계산 |
+| `dataset/` | OmniFall 매핑, 창 만들기, 행동 라벨 (코드만, 데이터는 Git 제외) |
+| `train/` | LoRA 학습, 손실, 설정 |
 | `eval/` | 제로샷 기준선, 후보 비교, 통과 기준 |
 | `graph/` | 판정 그래프 노드 다섯 개 |
 | `rag/` | 사례 색인과 검색 |
 | `explain/` | 사건 설명 요청과 갱신 |
 | `policy/` | 판정 정책 원본과 버전 |
 | `pipelines/` | 재학습 단계(infra/airflow의 DAG가 호출) |
-| `tests/` | 파서·규칙·그래프 테스트 |
+| `tests/` | 판정 규칙·그래프 테스트 |
 
 ## 다른 파트와 주고받는 것
 

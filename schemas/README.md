@@ -21,7 +21,7 @@
 | 토픽 | 보내는 쪽 | 담는 내용 | 주기 | 받는 쪽 |
 |---|---|---|---|---|
 | viewops.state.v1 | 엣지 | 17관절 3D 좌표(m), 신뢰도, 관측 카메라 수, observable, 보정 버전 | 사건 구간 20초, 10Hz | bronze, 재생 서비스 |
-| viewops.event.v1 | 엣지 | event_id, WHERE·HOW·WHAT·WHY, RISK, 점수, 지속 시간, 모델·정책 버전, 화재 결과 | 사건 확정 시 | 판정 그래프, 알림 서비스, bronze |
+| viewops.event.v1 | 엣지 | event_id, 장소, 행동, RISK, 위험 확률, 카메라별 결과, 지속 시간, 모델·정책 버전, 화재 결과 | 사건 확정 시 | 판정 그래프, 알림 서비스, bronze |
 | viewops.feedback.v1 | 폰 앱, PC | event_id, FB_ 코드, 메모, 미탐 신고 시각 | 보호자가 누를 때 | bronze → silver.labels |
 | viewops.log.v1 | 전체 서비스 | event_id, 서비스 이름, 단계, 지연, 오류 | 상시 | Loki, bronze.logs_raw |
 | viewops.device.v1 | 엣지 | 하트비트, 모델 칸·보정 버전, 배포 결과, 재보정 신호 | 1분 | 배포, 앱 연결 끊김 알림, bronze |
@@ -48,14 +48,13 @@
 | 3D 자산 | 파트 6 → PC | 방·아바타 가우시안, 뼈 가중치, 버전·해시, 가구별 암호화 |
 | 표준 사전 | 파트 3 → 전 파트 | 관절 17점, 단위, ACT·EVT·FB·SEV·LBL·VLM 코드 |
 
-## VLM 출력 칸별 허용 값
+## 장소·행동·RISK 허용 값
 
-| 칸 | 뜻 | 값 |
+| 항목 | 정하는 쪽 | 값 |
 |---|---|---|
-| WHERE | 어디서 | LIVING, BEDROOM, KITCHEN, BATHROOM, HALL, UNK |
-| HOW | 어떻게 | WALK, FALL, FALLEN, SIT, LIE, STAND_UP, STAND, OTHER |
-| WHAT | 무엇 위에 | BED, SOFA, CHAIR, TOILET, FLOOR, NONE, UNK |
-| WHY | 왜 | NONE, SLIP, LOSE_BALANCE, FAINT, UNK |
+| 장소 | 카메라에 등록한 방 | LIVING, BEDROOM, KITCHEN, BATHROOM, HALL, UNK |
+| 행동 | VLM | walk, fall, fallen, sit_down, sitting, lie_down, lying, stand_up, standing, other |
+| RISK | 코드 | FALL, FLOOR, NONE |
 
 ## 여러 기관을 받기 위한 기준
 
