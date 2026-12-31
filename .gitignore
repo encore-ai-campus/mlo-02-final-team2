@@ -10,6 +10,12 @@
 *.keystore
 *.crt
 *.csr
+*.der
+*.cer
+*.ppk
+id_rsa
+id_ed25519
+credentials.json
 google-services.json
 GoogleService-Info.plist
 *service-account*.json
@@ -60,12 +66,20 @@ metastore_db/
 *.safetensors
 *.onnx
 *.gguf
+*.bin
+*.pkl
+*.joblib
+*.h5
+*.tflite
+*.engine
 
 # 영상, 데이터, 3D 자산
 *.mp4
 *.mov
 *.avi
 *.mkv
+*.webm
+*.m4v
 *.parquet
 *.npy
 *.npz
@@ -78,6 +92,12 @@ metastore_db/
 /unreal/
 *.uasset
 *.umap
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.blend
+*.usdz
 
 # 압축, 로그
 *.zip
